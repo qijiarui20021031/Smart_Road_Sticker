@@ -1,0 +1,14 @@
+<resources>
+    <string name="app_name">BLE Multi-Device LED Controller</string>
+    <string name="turn_on">Turn All ON</string>
+    <string name="turn_off">Turn All OFF</string>
+    <string name="ready">Ready.</string>
+    <string name="scanning">Scanning for devices...</string>
+    <string name="found_devices">Found %1$d devices, starting batch control...</string>
+    <string name="all_done">All operations completed!</string>
+    <string name="device_control">Controlling device %1$d of %2$d</string>
+    <string name="device_not_found">No device found.</string>
+    <string name="permission_denied">Permission denied, please retry.</string>
+    <string name="log_title">Log</string>
+    <string name="scan_failed">Scan failed, please retry.</string>
+</resources>
