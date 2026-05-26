@@ -1,7 +1,19 @@
 <resources>
-    <string name="app_name">BLE Multi-Device LED Controller</string>
-    <string name="turn_on">Turn All ON</string>
-    <string name="turn_off">Turn All OFF</string>
+    <string name="app_name">BLE LED Controller</string>
+    <string-array name="scenarios">
+        <item>a) No case–Indoor (无外壳-室内)</item>
+        <item>b) No case–Outdoor (无外壳-室外)</item>
+        <item>c) Plastic case–Indoor (塑料外壳-室内)</item>
+        <item>d) Plastic case–Outdoor (塑料外壳-室外)</item>
+    </string-array>
+    <string name="turn_on">All On (全开)</string>
+    <string name="turn_off">All Off (全关)</string>
+    <!-- [双灯新增] 若回退旧版 App，可删除下面 5 行 string；并注释 activity_main 中双灯 UI block -->
+    <string name="dual_led_title">2-LED Sequence (双灯顺序，LED0→LED1)</string>
+    <string name="seq_fwd_on">Fwd On (正序开)</string>
+    <string name="seq_rev_on">Rev On (反序开)</string>
+    <string name="seq_fwd_off">Fwd Off (正序关)</string>
+    <string name="seq_rev_off">Rev Off (反序关)</string>
     <string name="ready">Ready.</string>
     <string name="scanning">Scanning for devices...</string>
     <string name="found_devices">Found %1$d devices, starting batch control...</string>
@@ -11,4 +23,26 @@
     <string name="permission_denied">Permission denied, please retry.</string>
     <string name="log_title">Log</string>
     <string name="scan_failed">Scan failed, please retry.</string>
+    <string name="enter_valid_distance">Enter valid distance.</string>
+    <string name="dist_test_scanning">Scanning…</string>
+    <string name="scan_failed_short">Scan failed.</string>
+    <string name="device_not_found_short">No device found.</string>
+    <string name="connecting">Connecting…</string>
+    <string name="writing">Writing %1$d/10…</string>
+    <string name="test_done">Done: %1$d/10</string>
+    <string name="no_data_export">No data to export.</string>
+    <string name="copied_clipboard">Copied to clipboard. Paste into Excel/CSV.</string>
+    <string name="no_data_yet">(No data yet)</string>
+    <string name="interp_rssi_strong">Strong (强)</string>
+    <string name="interp_rssi_moderate">Moderate (中)</string>
+    <string name="interp_rssi_weak">Weak (弱)</string>
+    <string name="interp_rssi_veryweak">Very weak (极弱)</string>
+    <string name="interp_write_pass">Pass (通过)</string>
+    <string name="interp_write_marginal">Marginal (边际)</string>
+    <string name="interp_write_fail">Fail (失败)</string>
+    <string name="interp_overall_valid">Valid (有效)</string>
+    <string name="interp_overall_invalid">Invalid (无效)</string>
+    <string name="interp_result_header">[%1$d] %2$s | Distance: %3$.1f m | RSSI: %4$d dBm (%5$s)
+    Scan: %6$s | Connect: %7$s | Write: %8$d/10 (%9$s)
+    Overall: %10$s</string>
 </resources>

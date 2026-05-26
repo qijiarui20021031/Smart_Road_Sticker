@@ -1,13 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true">
+
+<LinearLayout
     android:orientation="vertical"
     android:padding="18dp"
     android:layout_width="match_parent"
-    android:layout_height="match_parent">
+    android:layout_height="wrap_content">
 
     <TextView
         android:id="@+id/tvTitle"
-        android:text="BLE Multi-Device LED Controller"
+        android:text="BLE LED Controller (BLE LED 控制器)"
         android:textSize="22sp"
         android:textStyle="bold"
         android:layout_width="match_parent"
@@ -24,7 +29,7 @@
 
         <Button
             android:id="@+id/btnOn"
-            android:text="Turn All ON"
+            android:text="@string/turn_on"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
@@ -32,16 +37,77 @@
 
         <Button
             android:id="@+id/btnOff"
-            android:text="Turn All OFF"
+            android:text="@string/turn_off"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"/>
     </LinearLayout>
 
+    <!--
+    ====================================================================
+    [双灯新增] 2-LED 顺序控制 UI（2025 试验功能）
+    回退单灯/App旧版：将下面整个 block 注释掉即可；MainActivity 中对应
+    btnSeq* 与 setBatchControlsEnabled 扩展也需按 Java 文件内注释回退。
+    旧版布局：全开/全关 按钮下方直接接「Power Modes A–F」。
+    ====================================================================
+    -->
+    <TextView
+        android:text="@string/dual_led_title"
+        android:textStyle="bold"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="10dp"
+        android:layout_marginBottom="6dp"/>
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp">
+
+        <Button
+            android:id="@+id/btnSeqFwdOn"
+            android:text="@string/seq_fwd_on"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"/>
+
+        <Button
+            android:id="@+id/btnSeqRevOn"
+            android:text="@string/seq_rev_on"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"/>
+    </LinearLayout>
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/btnSeqFwdOff"
+            android:text="@string/seq_fwd_off"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="6dp"/>
+
+        <Button
+            android:id="@+id/btnSeqRevOff"
+            android:text="@string/seq_rev_off"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"/>
+    </LinearLayout>
+    <!-- [双灯新增] block 结束 -->
+
     <!-- 新增：功耗测试六模式 A–F -->
     <TextView
         android:id="@+id/tvModesTitle"
-        android:text="Power Test Modes (A–F)"
+        android:text="Power Modes A–F (功耗模式)"
         android:textStyle="bold"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
@@ -57,7 +123,7 @@
 
         <Button
             android:id="@+id/btnA"
-            android:text="A 100% 关"
+            android:text="A 100% Off (关)"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
@@ -65,7 +131,7 @@
 
         <Button
             android:id="@+id/btnB"
-            android:text="B 50% 关"
+            android:text="B 50% Off (关)"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
@@ -73,7 +139,7 @@
 
         <Button
             android:id="@+id/btnC"
-            android:text="C 10% 关"
+            android:text="C 10% Off (关)"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"/>
@@ -88,7 +154,7 @@
 
         <Button
             android:id="@+id/btnD"
-            android:text="D 休眠(0%)"
+            android:text="D Sleep (休眠)"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
@@ -96,7 +162,7 @@
 
         <Button
             android:id="@+id/btnE"
-            android:text="E 100% 开(无线)"
+            android:text="E 100% On (开)"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"
@@ -104,7 +170,7 @@
 
         <Button
             android:id="@+id/btnF"
-            android:text="F 50% 开(无线)"
+            android:text="F 50% On (开)"
             android:layout_width="0dp"
             android:layout_weight="1"
             android:layout_height="wrap_content"/>
@@ -120,6 +186,133 @@
         android:paddingTop="6dp"
         android:paddingBottom="7dp"
         android:textColor="#335588"/>
+
+    <!-- 距离测试 (Test 3) -->
+    <TextView
+        android:id="@+id/tvDistTestTitle"
+        android:text="Distance Test (距离测试)"
+        android:textStyle="bold"
+        android:textSize="16sp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="12dp"
+        android:layout_marginBottom="6dp"
+        android:textColor="#1a5276"/>
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp">
+
+        <TextView
+            android:text="Scene (场景):"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginEnd="6dp"/>
+        <Spinner
+            android:id="@+id/spinnerScenario"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:minWidth="80dp"/>
+        <TextView
+            android:text="Distance(m) (距离):"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="12dp"
+            android:layout_marginEnd="6dp"/>
+        <EditText
+            android:id="@+id/etDistance"
+            android:inputType="numberDecimal"
+            android:hint="0"
+            android:layout_width="60dp"
+            android:layout_height="wrap_content"/>
+    </LinearLayout>
+
+    <Button
+        android:id="@+id/btnRunDistanceTest"
+        android:text="Run Test (运行测试)"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="6dp"/>
+
+    <TextView
+        android:id="@+id/tvDistResults"
+        android:text=""
+        android:textSize="12sp"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:background="#e8f4f8"
+        android:padding="6dp"
+        android:layout_marginBottom="6dp"/>
+
+    <TextView
+        android:id="@+id/tvDistInterpretTitle"
+        android:text="Interpretation (解读)"
+        android:textStyle="bold"
+        android:textSize="14sp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="6dp"
+        android:layout_marginBottom="4dp"/>
+
+    <ScrollView
+        android:layout_width="match_parent"
+        android:layout_height="120dp"
+        android:background="#f0f8f0"
+        android:padding="8dp"
+        android:layout_marginBottom="6dp">
+
+        <TextView
+            android:id="@+id/tvDistInterpret"
+            android:text=""
+            android:textSize="12sp"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:lineSpacingExtra="2dp"/>
+    </ScrollView>
+
+    <TextView
+        android:text="Export options (导出选项)"
+        android:textStyle="bold"
+        android:textSize="13sp"
+        android:layout_width="wrap_content"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="4dp"/>
+
+    <LinearLayout
+        android:orientation="horizontal"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginBottom="8dp">
+
+        <Button
+            android:id="@+id/btnExportTable"
+            android:text="Table (表格)"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"/>
+
+        <Button
+            android:id="@+id/btnExportInterpret"
+            android:text="Interpretation (解读)"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"/>
+
+        <Button
+            android:id="@+id/btnExportAll"
+            android:text="All (全部)"
+            android:layout_width="0dp"
+            android:layout_weight="1"
+            android:layout_height="wrap_content"/>
+    </LinearLayout>
 
     <View
         android:layout_width="match_parent"
@@ -138,8 +331,7 @@
     <ScrollView
         android:id="@+id/logScroll"
         android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_weight="1"
+        android:layout_height="120dp"
         android:background="#f7f8fa"
         android:padding="6dp"
         android:overScrollMode="always"
@@ -154,3 +346,4 @@
             android:textColor="#2c2c2c"/>
     </ScrollView>
 </LinearLayout>
+</ScrollView>

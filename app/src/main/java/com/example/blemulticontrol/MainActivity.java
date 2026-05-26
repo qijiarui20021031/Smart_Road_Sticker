@@ -10,16 +10,66 @@
  import android.util.Log;
  import android.view.View;
  import android.widget.*;
- import androidx.annotation.NonNull;
- import androidx.core.app.ActivityCompat;
- import java.util.*;
+import androidx.annotation.NonNull;
+import androidx.core.app.ActivityCompat;
+import java.util.*;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
 
- public class MainActivity extends Activity {
+/** 单条距离测试结果 */
+class DistTestResult {
+    String scenario;
+    float distance;
+    int rssi;
+    boolean scanOk;
+    boolean connectOk;
+    int writeSuccess;
+    static final int WRITE_TOTAL = 10;
+
+    DistTestResult(String scenario, float distance, int rssi, boolean scanOk, boolean connectOk, int writeSuccess) {
+        this.scenario = scenario;
+        this.distance = distance;
+        this.rssi = rssi;
+        this.scanOk = scanOk;
+        this.connectOk = connectOk;
+        this.writeSuccess = writeSuccess;
+    }
+
+    String toCsvRow() {
+        return scenario + "," + distance + "," + rssi + "," + (scanOk ? "Y" : "N") + "," + (connectOk ? "Y" : "N") + "," + writeSuccess + "/" + WRITE_TOTAL;
+    }
+}
+
+public class MainActivity extends Activity {
+     /*
+      * ====================================================================
+      * [双灯/顺序 试验改动 · 回退说明]
+      * --------------------------------------------------------------------
+      * 若双灯功能不工作，可回退到「单灯 + 仅全开/全关/A~F」版本：
+      *
+      * 1) 固件：烧录 firmware/qble_single_led/qble_single_led.ino
+      * 2) 布局：activity_main.xml 中注释掉 [双灯新增] block
+      * 3) 本文件：按下方各段 [旧版·单灯] 注释恢复代码（搜索关键字即可）
+      * 4) strings.xml：可删除 [双灯新增] 的 5 行 string（可选）
+      *
+      * 下方文件中另有大段 [旧版·完整 MainActivity] 注释（约 700 行起），
+      * 为更早一版扫描/连接实现，一般不必恢复，除非新版 BLE 流程也有问题。
+      * ====================================================================
+      */
      private static final String TAG = "BLEMultiControl";
      private static final String DEVICE_NAME = "QBLE";
      private static final UUID LED_SERVICE_UUID = UUID.fromString("19B10000-E8F2-537E-4F6C-D104768A1214");
      private static final UUID LED_CHAR_UUID = UUID.fromString("19B10001-E8F2-537E-4F6C-D104768A1214");
      private static final long SCAN_PERIOD = 5000;
+     // [双灯新增] 顺序命令常量；回退时可删，onCreate 改回 (byte)0x01 / 0x00 即可
+     private static final byte CMD_ALL_ON = 0x01;
+     private static final byte CMD_ALL_OFF = 0x00;
+     private static final byte CMD_SEQ_FWD_ON = 0x10;
+     private static final byte CMD_SEQ_REV_ON = 0x11;
+     private static final byte CMD_SEQ_FWD_OFF = 0x12;
+     private static final byte CMD_SEQ_REV_OFF = 0x13;
+     // [旧版·单灯] 无 CMD_SEQ_* 常量；全开/全关直接写 (byte)0x01 / (byte)0x00
 
      private BluetoothAdapter bluetoothAdapter;
      private BluetoothLeScanner scanner;
@@ -29,11 +79,24 @@
 
      private Handler handler = new Handler(Looper.getMainLooper());
 
-     private Button btnOn, btnOff;
-     private TextView tvStatus;
-     private TextView tvLog;
+    private Button btnOn, btnOff;
+    // [双灯新增] 顺序按钮；回退时删除下面 6 行及 onCreate 中对应 findViewById / 监听
+    private Button btnSeqFwdOn, btnSeqRevOn, btnSeqFwdOff, btnSeqRevOff;
+    private View btnA, btnB, btnC, btnD, btnE, btnF;
+    // [旧版·单灯] 仅：private Button btnOn, btnOff;
+    // [旧版·单灯] A~F 用 findViewById(R.id.btnA).setOnClickListener(...)，无需 btnA 字段
+    private TextView tvStatus;
+    private TextView tvLog;
+    private Spinner spinnerScenario;
+    private EditText etDistance;
+    private Button btnRunDistanceTest;
+    private TextView tvDistResults;
+    private TextView tvDistInterpret;
 
-     private static final int REQ_CODE = 1001;
+    private final List<DistTestResult> distTestResults = new ArrayList<>();
+    private static final long DIST_TEST_SCAN_PERIOD = 5000;
+
+    private static final int REQ_CODE = 1001;
      private static final String[] BLE_PERMISSIONS = new String[]{
              Manifest.permission.BLUETOOTH,
              Manifest.permission.BLUETOOTH_ADMIN,
@@ -51,22 +114,58 @@
 
          btnOn = findViewById(R.id.btnOn);
          btnOff = findViewById(R.id.btnOff);
+         // ----- [双灯新增] 开始 -----
+         btnSeqFwdOn = findViewById(R.id.btnSeqFwdOn);
+         btnSeqRevOn = findViewById(R.id.btnSeqRevOn);
+         btnSeqFwdOff = findViewById(R.id.btnSeqFwdOff);
+         btnSeqRevOff = findViewById(R.id.btnSeqRevOff);
+         btnA = findViewById(R.id.btnA);
+         btnB = findViewById(R.id.btnB);
+         btnC = findViewById(R.id.btnC);
+         btnD = findViewById(R.id.btnD);
+         btnE = findViewById(R.id.btnE);
+         btnF = findViewById(R.id.btnF);
+         // ----- [双灯新增] 结束 -----
          tvStatus = findViewById(R.id.tvStatus);
          tvLog = findViewById(R.id.tvLog);
 
-         findViewById(R.id.btnA).setOnClickListener(v -> startProcess((byte) 'A'));
-         findViewById(R.id.btnB).setOnClickListener(v -> startProcess((byte) 'B'));
-         findViewById(R.id.btnC).setOnClickListener(v -> startProcess((byte) 'C'));
-         findViewById(R.id.btnD).setOnClickListener(v -> startProcess((byte) 'D'));
-         findViewById(R.id.btnE).setOnClickListener(v -> startProcess((byte) 'E'));
-         findViewById(R.id.btnF).setOnClickListener(v -> startProcess((byte) 'F'));
+         btnA.setOnClickListener(v -> startProcess((byte) 'A'));
+         btnB.setOnClickListener(v -> startProcess((byte) 'B'));
+         btnC.setOnClickListener(v -> startProcess((byte) 'C'));
+         btnD.setOnClickListener(v -> startProcess((byte) 'D'));
+         btnE.setOnClickListener(v -> startProcess((byte) 'E'));
+         btnF.setOnClickListener(v -> startProcess((byte) 'F'));
 
-         btnOn.setOnClickListener(v -> startProcess((byte) 0x01));
-         btnOff.setOnClickListener(v -> startProcess((byte) 0x00));
+        btnOn.setOnClickListener(v -> startProcess(CMD_ALL_ON));
+        btnOff.setOnClickListener(v -> startProcess(CMD_ALL_OFF));
+        btnSeqFwdOn.setOnClickListener(v -> startProcess(CMD_SEQ_FWD_ON));
+        btnSeqRevOn.setOnClickListener(v -> startProcess(CMD_SEQ_REV_ON));
+        btnSeqFwdOff.setOnClickListener(v -> startProcess(CMD_SEQ_FWD_OFF));
+        btnSeqRevOff.setOnClickListener(v -> startProcess(CMD_SEQ_REV_OFF));
+        // [旧版·单灯] onCreate 中 A~F：
+        //   findViewById(R.id.btnA).setOnClickListener(v -> startProcess((byte) 'A')); ... 同理 B~F
+        // [旧版·单灯] 全开/全关：
+        //   btnOn.setOnClickListener(v -> startProcess((byte) 0x01));
+        //   btnOff.setOnClickListener(v -> startProcess((byte) 0x00));
 
-         tvStatus.setText(getString(R.string.ready));
-         checkAndRequestPermissions();
-     }
+        spinnerScenario = findViewById(R.id.spinnerScenario);
+        etDistance = findViewById(R.id.etDistance);
+        btnRunDistanceTest = findViewById(R.id.btnRunDistanceTest);
+        tvDistResults = findViewById(R.id.tvDistResults);
+
+        ArrayAdapter<CharSequence> scenarioAdapter = ArrayAdapter.createFromResource(this, R.array.scenarios, android.R.layout.simple_spinner_item);
+        scenarioAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        spinnerScenario.setAdapter(scenarioAdapter);
+
+        btnRunDistanceTest.setOnClickListener(v -> startDistanceTest());
+        tvDistInterpret = findViewById(R.id.tvDistInterpret);
+        findViewById(R.id.btnExportTable).setOnClickListener(v -> exportToClipboard("table"));
+        findViewById(R.id.btnExportInterpret).setOnClickListener(v -> exportToClipboard("interpret"));
+        findViewById(R.id.btnExportAll).setOnClickListener(v -> exportToClipboard("all"));
+
+        tvStatus.setText(getString(R.string.ready));
+        checkAndRequestPermissions();
+    }
 
      @Override
      protected void onDestroy() {
@@ -104,6 +203,25 @@
          }
      }
 
+     // [双灯新增] 批量操作时统一禁用/启用所有控制钮；回退时删本方法，改回各处 safeSetEnabled(btnOn/btnOff)
+     private void setBatchControlsEnabled(boolean enabled) {
+         safeSetEnabled(btnOn, enabled);
+         safeSetEnabled(btnOff, enabled);
+         safeSetEnabled(btnSeqFwdOn, enabled);
+         safeSetEnabled(btnSeqRevOn, enabled);
+         safeSetEnabled(btnSeqFwdOff, enabled);
+         safeSetEnabled(btnSeqRevOff, enabled);
+         safeSetEnabled(btnA, enabled);
+         safeSetEnabled(btnB, enabled);
+         safeSetEnabled(btnC, enabled);
+         safeSetEnabled(btnD, enabled);
+         safeSetEnabled(btnE, enabled);
+         safeSetEnabled(btnF, enabled);
+     }
+     // [旧版·单灯] 无 setBatchControlsEnabled；startProcess 里写：
+     //   safeSetEnabled(btnOn, false); safeSetEnabled(btnOff, false);
+     // 失败/完成处写：safeSetEnabled(btnOn, true); safeSetEnabled(btnOff, true);
+
      private void startProcess(byte command) {
          if (!hasAllPermissions()) {
              checkAndRequestPermissions();
@@ -113,8 +231,8 @@
          commandToSend = command;
          targetDevices.clear();
          deviceIndex = 0;
-         safeSetEnabled(btnOn, false);
-         safeSetEnabled(btnOff, false);
+         setBatchControlsEnabled(false);
+         // [旧版·单灯] safeSetEnabled(btnOn, false); safeSetEnabled(btnOff, false);
          safeSetStatus(getString(R.string.scanning));
          safeSetText(tvLog, "");
          appendLog("Start scanning...");
@@ -145,8 +263,7 @@
                  Log.e(TAG, "Scan failed: " + errorCode);
                  safeSetStatus(getString(R.string.scan_failed));
                  appendLog("Scan failed, error code: " + errorCode);
-                 safeSetEnabled(btnOn, true);
-                 safeSetEnabled(btnOff, true);
+                 setBatchControlsEnabled(true);
              }
          };
 
@@ -161,9 +278,11 @@
              if (targetDevices.isEmpty()) {
                  safeSetStatus(getString(R.string.device_not_found));
                  appendLog("No QBLE device found.");
-                 safeSetEnabled(btnOn, true);
-                 safeSetEnabled(btnOff, true);
+                 setBatchControlsEnabled(true);
              } else {
+                 // [双灯新增] 按 MAC 排序，多块板时顺序稍稳定；回退可删 sortDevicesByAddress() 调用
+                 sortDevicesByAddress();
+                 // [旧版·单灯] 扫描后直接 controlNextDevice()，不排序
                  safeSetStatus(getString(R.string.found_devices, targetDevices.size()));
                  appendLog("Scan finished, " + targetDevices.size() + " device(s) found.");
                  deviceIndex = 0;
@@ -172,13 +291,22 @@
          }, SCAN_PERIOD);
      }
 
+     // [双灯新增] 按蓝牙 MAC 排序；单灯回退时可整段删除
+     private void sortDevicesByAddress() {
+         Collections.sort(targetDevices, (a, b) -> {
+             if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                 return 0;
+             }
+             return a.getAddress().compareToIgnoreCase(b.getAddress());
+         });
+     }
+
      private void controlNextDevice() {
          if (destroyed) return;
          if (deviceIndex >= targetDevices.size()) {
              safeSetStatus(getString(R.string.all_done));
              appendLog("All operations completed!");
-             safeSetEnabled(btnOn, true);
-             safeSetEnabled(btnOff, true);
+             setBatchControlsEnabled(true);
              return;
          }
 
@@ -189,8 +317,7 @@
          if (!hasAllPermissions() ||
                  ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
              appendLog("No Bluetooth connect permission, aborting.");
-             safeSetEnabled(btnOn, true);
-             safeSetEnabled(btnOff, true);
+             setBatchControlsEnabled(true);
              return;
          }
 
@@ -234,8 +361,7 @@
                  if (service == null) {
                      appendLog("Service not found, UUID wrong?");
                      safeSetStatus("Service not found, skipping this device");
-                     safeSetEnabled(btnOn, true);
-                     safeSetEnabled(btnOff, true);
+                     setBatchControlsEnabled(true);
                      if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                          // TODO: Consider calling
                          //    ActivityCompat#requestPermissions
@@ -253,16 +379,14 @@
                  if (charac == null) {
                      appendLog("Characteristic not found, UUID wrong?");
                      safeSetStatus("Characteristic not found, skipping this device");
-                     safeSetEnabled(btnOn, true);
-                     safeSetEnabled(btnOff, true);
+                     setBatchControlsEnabled(true);
                      gatt.disconnect();
                      return;
                  }
                  charac.setValue(new byte[]{commandToSend});
                  if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
                      appendLog("No write permission, abort.");
-                     safeSetEnabled(btnOn, true);
-                     safeSetEnabled(btnOff, true);
+                     setBatchControlsEnabled(true);
                      gatt.disconnect();
                      return;
                  }
@@ -272,11 +396,12 @@
                  } catch (Exception e) {
                      appendLog("writeCharacteristic() exception: " + e.getMessage());
                  }
-                 appendLog("Try write command, writeCharacteristic returns: " + writeOk);
+                 appendLog("Try write command 0x" + Integer.toHexString(commandToSend & 0xFF)
+                         + ", writeCharacteristic returns: " + writeOk);
+                 // [旧版·单灯] appendLog("Try write command, writeCharacteristic returns: " + writeOk);
                  if (!writeOk) {
                      appendLog("Write command failed, skip this device");
-                     safeSetEnabled(btnOn, true);
-                     safeSetEnabled(btnOff, true);
+                     setBatchControlsEnabled(true);
                      gatt.disconnect();
                  }
              }
@@ -311,7 +436,267 @@
          }
      }
 
-     // ----------- UI防闪退安全方法 -----------
+    // ----------- 距离测试 (Test 3) -----------
+    private void startDistanceTest() {
+        if (!hasAllPermissions()) {
+            checkAndRequestPermissions();
+            safeSetStatus(getString(R.string.permission_denied));
+            return;
+        }
+        String scenarioText = (String) spinnerScenario.getSelectedItem();
+        String scenario = scenarioText != null && scenarioText.length() >= 1 ? scenarioText.substring(0, 1) : "a";
+        float distance;
+        try {
+            distance = Float.parseFloat(etDistance.getText().toString().trim());
+        } catch (NumberFormatException e) {
+            safeToast(getString(R.string.enter_valid_distance));
+            return;
+        }
+
+        safeSetEnabled(btnRunDistanceTest, false);
+        safeSetText(tvLog, "");
+        safeSetStatus(getString(R.string.dist_test_scanning));
+        appendLog("Distance test: scenario=" + scenario + ", distance=" + distance + "m");
+
+        final List<Integer> rssiList = new ArrayList<>();
+        final BluetoothDevice[] foundDevice = new BluetoothDevice[1];
+
+        ScanCallback scanCallback = new ScanCallback() {
+            @Override
+            public void onScanResult(int callbackType, ScanResult result) {
+                BluetoothDevice device = result.getDevice();
+                if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) return;
+                if (DEVICE_NAME.equals(device.getName())) {
+                    rssiList.add(result.getRssi());
+                    if (foundDevice[0] == null) foundDevice[0] = device;
+                }
+            }
+            @Override
+            public void onScanFailed(int errorCode) {
+                if (destroyed) return;
+                appendLog("Scan failed: " + errorCode);
+                safeSetStatus(getString(R.string.scan_failed_short));
+                safeSetEnabled(btnRunDistanceTest, true);
+                finishDistanceTest(scenario, distance, 0, false, false, 0);
+            }
+        };
+
+        if (ActivityCompat.checkSelfPermission(this, Manifest.permission.BLUETOOTH_SCAN) != PackageManager.PERMISSION_GRANTED) return;
+        scanner.startScan(scanCallback);
+
+        handler.postDelayed(() -> {
+            if (destroyed) return;
+            if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_SCAN) == PackageManager.PERMISSION_GRANTED) {
+                scanner.stopScan(scanCallback);
+            }
+            int avgRssi = rssiList.isEmpty() ? 0 : (int) rssiList.stream().mapToInt(Integer::intValue).average().orElse(0);
+            if (foundDevice[0] == null) {
+                appendLog("No QBLE found.");
+                safeSetStatus(getString(R.string.device_not_found_short));
+                safeSetEnabled(btnRunDistanceTest, true);
+                finishDistanceTest(scenario, distance, avgRssi, false, false, 0);
+            } else {
+                appendLog("Found device, RSSI avg=" + avgRssi + ", connecting...");
+                connectAndDo10Writes(foundDevice[0], scenario, distance, avgRssi);
+            }
+        }, DIST_TEST_SCAN_PERIOD);
+    }
+
+    private void connectAndDo10Writes(BluetoothDevice device, String scenario, float distance, int rssi) {
+        if (destroyed) return;
+        safeSetStatus(getString(R.string.connecting));
+
+        final int[] writeSuccessCount = {0};
+        final BluetoothGattCharacteristic[] charRef = new BluetoothGattCharacteristic[1];
+
+        BluetoothGattCallback gattCallback = new BluetoothGattCallback() {
+            @SuppressLint("MissingPermission")
+            @Override
+            public void onConnectionStateChange(BluetoothGatt gatt, int status, int newState) {
+                if (destroyed) return;
+                if (newState == BluetoothProfile.STATE_CONNECTED) {
+                    appendLog("Connected, discovering services...");
+                    gatt.discoverServices();
+                } else if (newState == BluetoothProfile.STATE_DISCONNECTED) {
+                    appendLog("Disconnected.");
+                    try { gatt.close(); } catch (Exception ignored) {}
+                    if (writeSuccessCount[0] < 0) return; // already finished
+                    safeSetEnabled(btnRunDistanceTest, true);
+                    safeSetStatus(getString(R.string.ready));
+                }
+            }
+
+            @Override
+            public void onServicesDiscovered(BluetoothGatt gatt, int status) {
+                if (destroyed) return;
+                BluetoothGattService service = gatt.getService(LED_SERVICE_UUID);
+                if (service == null) {
+                    appendLog("Service not found");
+                    finishDistanceTest(scenario, distance, rssi, true, false, 0);
+                    if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) gatt.disconnect();
+                    return;
+                }
+                BluetoothGattCharacteristic ch = service.getCharacteristic(LED_CHAR_UUID);
+                if (ch == null) {
+                    appendLog("Characteristic not found");
+                    finishDistanceTest(scenario, distance, rssi, true, false, 0);
+                    if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) gatt.disconnect();
+                    return;
+                }
+                charRef[0] = ch;
+                safeSetStatus(getString(R.string.writing, 1));
+                ch.setValue(new byte[]{0x01});
+                try {
+                    if (gatt.writeCharacteristic(ch)) {
+                        // will continue in onCharacteristicWrite
+                    } else {
+                        appendLog("First write failed");
+                        finishDistanceTest(scenario, distance, rssi, true, true, 0);
+                        if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) gatt.disconnect();
+                    }
+                } catch (Exception e) {
+                    appendLog("Write exception: " + e.getMessage());
+                    finishDistanceTest(scenario, distance, rssi, true, true, 0);
+                    if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) gatt.disconnect();
+                }
+            }
+
+            @Override
+            public void onCharacteristicWrite(BluetoothGatt gatt, BluetoothGattCharacteristic characteristic, int status) {
+                if (destroyed) return;
+                if (status == BluetoothGatt.GATT_SUCCESS) writeSuccessCount[0]++;
+                int next = writeSuccessCount[0] + 1;
+                appendLog("Write " + writeSuccessCount[0] + "/10 " + (status == BluetoothGatt.GATT_SUCCESS ? "OK" : "Fail"));
+
+                if (next <= 10) {
+                    safeSetStatus(getString(R.string.writing, next));
+                    characteristic.setValue(new byte[]{0x01});
+                    try {
+                        if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED) {
+                            // TODO: Consider calling
+                            //    ActivityCompat#requestPermissions
+                            // here to request the missing permissions, and then overriding
+                            //   public void onRequestPermissionsResult(int requestCode, String[] permissions,
+                            //                                          int[] grantResults)
+                            // to handle the case where the user grants the permission. See the documentation
+                            // for ActivityCompat#requestPermissions for more details.
+                            return;
+                        }
+                        if (!gatt.writeCharacteristic(characteristic)) {
+                            appendLog("Write " + next + " failed to send");
+                        }
+                    } catch (Exception e) {
+                        appendLog("Write exception: " + e.getMessage());
+                        finishDistanceTest(scenario, distance, rssi, true, true, writeSuccessCount[0]);
+                        if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) gatt.disconnect();
+                    }
+                } else {
+                    finishDistanceTest(scenario, distance, rssi, true, true, writeSuccessCount[0]);
+                    writeSuccessCount[0] = -1;
+                    if (ActivityCompat.checkSelfPermission(MainActivity.this, Manifest.permission.BLUETOOTH_CONNECT) == PackageManager.PERMISSION_GRANTED) gatt.disconnect();
+                }
+            }
+        };
+
+        BluetoothGatt gatt;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            gatt = device.connectGatt(this, false, gattCallback, BluetoothDevice.TRANSPORT_LE);
+        } else {
+            gatt = device.connectGatt(this, false, gattCallback);
+        }
+    }
+
+    private void finishDistanceTest(String scenario, float distance, int rssi, boolean scanOk, boolean connectOk, int writeSuccess) {
+        DistTestResult r = new DistTestResult(scenario, distance, rssi, scanOk, connectOk, writeSuccess);
+        distTestResults.add(r);
+        updateDistResultsDisplay();
+        runOnUiThread(() -> safeSetEnabled(btnRunDistanceTest, true));
+        safeSetStatus(getString(R.string.test_done, writeSuccess));
+    }
+
+    private void updateDistResultsDisplay() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("Scene,Distance,RSSI,Scan,Connect,Write\n");
+        for (DistTestResult r : distTestResults) {
+            sb.append(r.toCsvRow()).append("\n");
+        }
+        safeSetText(tvDistResults, sb.length() > 0 ? sb.toString() : getString(R.string.no_data_yet));
+
+        String interp = buildInterpretationText();
+        safeSetText(tvDistInterpret, interp != null ? interp : getString(R.string.no_data_yet));
+    }
+
+    private String getScenarioDisplayName(String scenario) {
+        String[] arr = getResources().getStringArray(R.array.scenarios);
+        int idx = scenario != null && scenario.length() >= 1 ? scenario.charAt(0) - 'a' : 0;
+        if (idx >= 0 && idx < arr.length) return arr[idx];
+        return scenario != null ? scenario : "?";
+    }
+
+    private String getRssiLevel(int rssi) {
+        if (rssi > -65) return getString(R.string.interp_rssi_strong);
+        if (rssi > -85) return getString(R.string.interp_rssi_moderate);
+        if (rssi > -95) return getString(R.string.interp_rssi_weak);
+        return getString(R.string.interp_rssi_veryweak);
+    }
+
+    private String getWriteStatus(int success) {
+        if (success >= 10) return getString(R.string.interp_write_pass);
+        if (success >= 9) return getString(R.string.interp_write_marginal);
+        return getString(R.string.interp_write_fail);
+    }
+
+    private boolean isOverallValid(DistTestResult r) {
+        return r.scanOk && r.connectOk && r.writeSuccess >= 9;
+    }
+
+    private String buildInterpretationText() {
+        if (distTestResults.isEmpty()) return null;
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < distTestResults.size(); i++) {
+            DistTestResult r = distTestResults.get(i);
+            String scenarioName = getScenarioDisplayName(r.scenario);
+            String rssiLevel = getRssiLevel(r.rssi);
+            String writeStatus = getWriteStatus(r.writeSuccess);
+            String overall = isOverallValid(r) ? getString(R.string.interp_overall_valid) : getString(R.string.interp_overall_invalid);
+            String scanStr = r.scanOk ? "OK" : "Fail";
+            String connectStr = r.connectOk ? "OK" : "Fail";
+            sb.append(getString(R.string.interp_result_header,
+                    i + 1, scenarioName, r.distance, r.rssi, rssiLevel,
+                    scanStr, connectStr, r.writeSuccess, writeStatus, overall));
+            if (i < distTestResults.size() - 1) sb.append("\n\n");
+        }
+        return sb.toString();
+    }
+
+    private void exportToClipboard(String mode) {
+        if (distTestResults.isEmpty()) {
+            safeToast(getString(R.string.no_data_export));
+            return;
+        }
+        String content;
+        if ("table".equals(mode)) {
+            StringBuilder sb = new StringBuilder("Scene,Distance(m),RSSI(dBm),Scan,Connect,Write\n");
+            for (DistTestResult r : distTestResults) sb.append(r.toCsvRow()).append("\n");
+            content = sb.toString();
+        } else if ("interpret".equals(mode)) {
+            content = buildInterpretationText();
+        } else {
+            StringBuilder sb = new StringBuilder("=== Table (表格) ===\n");
+            sb.append("Scene,Distance(m),RSSI(dBm),Scan,Connect,Write\n");
+            for (DistTestResult r : distTestResults) sb.append(r.toCsvRow()).append("\n");
+            sb.append("\n=== Interpretation (解读) ===\n\n");
+            sb.append(buildInterpretationText());
+            content = sb.toString();
+        }
+        ClipboardManager cm = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (cm != null) {
+            cm.setPrimaryClip(ClipData.newPlainText("DistanceTest", content));
+            safeToast(getString(R.string.copied_clipboard));
+        }
+    }
+
+    // ----------- UI防闪退安全方法 -----------
      private void safeSetText(TextView view, String text) {
          if (destroyed || view == null) return;
          runOnUiThread(() -> {
@@ -363,6 +748,15 @@
  }
 
 
+/*
+ * ====================================================================
+ * [旧版·完整 MainActivity 备份] 约 700 行注释代码
+ * --------------------------------------------------------------------
+ * 这是更早一版的 BLE 扫描/连接实现（含 ScanSettings、超时、onPause 停扫等）。
+ * 与当前活跃代码并行保留，仅作极端回退参考；正常回退「单灯+双灯试验前」
+ * 请按文件顶部的 [旧版·单灯] 注释操作即可，不必启用本段。
+ * ====================================================================
+ */
 //package com.example.blemulticontrol;
 //
 //import android.Manifest;
